@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>تسجيل النطق</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#f6f7f9;color:#1d2330}
+.wrap{max-width:640px;margin:0 auto;padding:14px 14px calc(150px + env(safe-area-inset-bottom))}
+.top{font-size:13px;color:#6b7280;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.chip{min-width:34px;padding:4px 8px;border-radius:14px;border:1px solid #d1d5db;background:#fff;font-size:13px;text-align:center}
+.chip.cur{border-color:#1d2330;box-shadow:0 0 0 1px #1d2330}
+.chip.ok{background:#ecfdf5;border-color:#86efac;color:#166534}
+.chip.wait{background:#fffbeb;border-color:#fcd34d;color:#92400e}
+.chip.bad{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
+.card{background:#fff;border:1px solid #e3e6ec;border-radius:14px;padding:14px;margin-top:10px}
+.who{font-size:14px;color:#6b7280;margin-bottom:6px}
+.txt{font-size:22px;line-height:1.9;word-break:break-word}
+.st{font-size:14px;margin-top:10px;min-height:20px;color:#374151}
+.st.bad{color:#b91c1c}
+.st.ok{color:#15803d}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e3e6ec;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:640px;margin:0 auto}
+.row{display:flex;gap:8px}
+button{font:inherit;font-size:17px;padding:12px;border-radius:12px;border:1px solid #d1d5db;background:#f9fafb;color:#1d2330;flex:1}
+button.go{background:#1d2330;border-color:#1d2330;color:#fff}
+button.rec{background:#b91c1c;border-color:#b91c1c;color:#fff}
+button:disabled{opacity:.45}
+.small{font-size:14px;padding:9px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#dc2626;margin-left:6px;animation:b 1s infinite}
+@keyframes b{50%{opacity:.25}}
+.note{font-size:13px;color:#6b7280;margin-top:8px;line-height:1.7}
+.done{text-align:center;padding:30px 10px;font-size:18px;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="card"><div class="st">جارٍ التحميل…</div></div></div>
+<div class="bar" id="bar" style="display:none"><div class="in" id="barIn"></div></div>
+<script>
+(function(){
+var API='https://dentaldrama.cloud/webhook/';
+var q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
+var E=q.get('e')||'',K=q.get('k')||'',IDS=q.get('ids')||'',TOK=h.get('t')||'';
+try{if(TOK)sessionStorage.setItem('vn_t',TOK);else TOK=sessionStorage.getItem('vn_t')||''}catch(e){}
+try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+var L=[],cur=0,stream=null,mr=null,chunks=[],t0=0,tm=null,state='',queue=[],sending=false,info=null;
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function post(path,body){body.e=E;body.k=K;body.tok=TOK;return fetch(API+path,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body)}).then(function(r){return r.json()}).catch(function(){return {ok:false,msg:'تعذّر الاتصال بالخادم. يُرجى التأكد من الإنترنت والمحاولة مرة أخرى.',net:true}})}
+function fail(msg){$('app').innerHTML='<div class="card"><div class="st bad">'+esc(msg)+'</div><div class="note">يمكنك إغلاق هذه الصفحة والعودة إلى صفحة مراجعة الصوت.</div></div>';$('bar').style.display='none'}
+function pending(){return queue.length>0||sending}
+function allDone(){return L.length&&L.every(function(x){return x.s==='ok'})}
+function chipCls(x,i){var c='chip';if(i===cur)c+=' cur';if(x.s==='ok')c+=' ok';else if(x.s==='wait'||x.s==='send')c+=' wait';else if(x.s==='bad')c+=' bad';return c}
+function draw(){
+  if(!L.length)return;
+  if(allDone()&&state!=='rec'){$('app').innerHTML='<div class="card done">✓ تم إرسال جميع التسجيلات ('+L.length+').<br>ستُولَّد الجمل الآن بصوت الشخصية خلال دقائق.<br><span class="note">يمكنك إغلاق هذه الصفحة والعودة إلى صفحة مراجعة الصوت للاستماع إلى النتيجة.</span></div>';
+    $('barIn').innerHTML='<div class="row"><button type="button" class="go" id="bClose">إغلاق الصفحة</button></div>';$('bar').style.display='';$('bClose').onclick=function(){window.close();setTimeout(function(){$('barIn').innerHTML='<div class="note" style="text-align:center">يمكنك الآن إغلاق هذه الصفحة من المتصفح.</div>'},300)};return}
+  var x=L[cur];var hh='<div class="top"><span>'+esc(info.episode||'')+'</span><span>الجملة '+(cur+1)+' من '+L.length+'</span></div>';
+  if(L.length>1){hh+='<div class="chips">';L.forEach(function(y,i){hh+='<button type="button" class="'+chipCls(y,i)+'" data-j="'+i+'">'+y.n+'</button>'});hh+='</div>'}
+  hh+='<div class="card"><div class="who">الفقرة '+esc(x.n)+(x.ch?' — '+esc(x.ch):'')+'</div><div class="txt">'+esc(x.t)+'</div>';
+  var sc='st',sm='';
+  if(state==='rec'){sm='<span class="dot"></span>جارٍ التسجيل… '+Math.floor((Date.now()-t0)/1000)+' ث'}
+  else if(x.s==='send'){sm='⏳ جارٍ إرسال التسجيل وتحليل النطق…'}
+  else if(x.s==='wait'){sm='⏳ في انتظار الإرسال…'}
+  else if(x.s==='ok'){sc+=' ok';sm='✓ تم الإرسال، وستُولَّد الجملة بصوت الشخصية.'}
+  else if(x.s==='bad'){sc+=' bad';sm=x.m||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.'}
+  else if(x.busy){sm='هذه الجملة قيد التوليد حاليًا. يمكنك الانتقال إلى الجملة التالية.'}
+  hh+='<div class="'+sc+'">'+sm+'</div></div>';
+  hh+='<div class="note">اقرأ الجملة كما هي مكتوبة تمامًا بالنطق المصري، كلمة بكلمة، دون إضافة أو حذف.'+(pending()?' <b>يُرجى عدم إغلاق الصفحة قبل اكتمال الإرسال.</b>':'')+'</div>';
+  $('app').innerHTML=hh;
+  var b='';
+  if(state==='rec')b='<div class="row"><button type="button" class="go" id="bStop">⏹ انتهيت — التالي</button><button type="button" id="bCancel" style="flex:.45">إلغاء</button></div>';
+  else{var canRec=x.s!=='send'&&x.s!=='wait'&&x.s!=='ok'&&!x.busy;
+    b='<div class="row"><button type="button" class="'+(canRec?'rec':'')+'" id="bRec"'+(canRec||x.s==='ok'?'':' disabled')+'>🎙 '+(x.s==='ok'||x.s==='bad'?'إعادة التسجيل':'ابدأ التسجيل')+'</button></div>'+
+      '<div class="row" style="margin-top:8px"><button type="button" class="small" id="bPrev"'+(cur>0?'':' disabled')+'>→ السابقة</button><button type="button" class="small" id="bNext"'+(cur<L.length-1?'':' disabled')+'>التالية ←</button></div>'}
+  $('barIn').innerHTML=b;$('bar').style.display='';
+  if($('bStop'))$('bStop').onclick=stop;
+  if($('bCancel'))$('bCancel').onclick=cancel;
+  if($('bRec'))$('bRec').onclick=function(){start()};
+  if($('bPrev'))$('bPrev').onclick=function(){if(cur>0){cur--;draw()}};
+  if($('bNext'))$('bNext').onclick=function(){if(cur<L.length-1){cur++;draw()}};
+  Array.prototype.forEach.call(document.querySelectorAll('[data-j]'),function(el){el.onclick=function(){if(state==='rec')return;cur=+el.getAttribute('data-j');draw()}});
+}
+function getMic(){if(stream&&stream.active)return Promise.resolve(stream);
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined')return Promise.reject(new Error('unsupported'));
+  return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(function(s){stream=s;return s})}
+function start(){var x=L[cur];if(state==='rec')return;
+  getMic().then(function(s){var mt=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].filter(function(m){try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}})[0]||'';
+    try{mr=mt?new MediaRecorder(s,{mimeType:mt}):new MediaRecorder(s)}catch(e){mr=new MediaRecorder(s)}
+    chunks=[];var id=x.id;mr.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data)};
+    mr.onstop=function(){clearInterval(tm);if(state!=='stopping'){state='';draw();return}state='';var blob=new Blob(chunks,{type:mr.mimeType||mt||'audio/webm'});var y=L.filter(function(z){return z.id===id})[0];
+      if(y){y.s='wait';y.m='';queue.push({x:y,blob:blob,mime:blob.type});pump()}
+      var nx=-1;for(var i=cur+1;i<L.length;i++){if(L[i].s!=='ok'&&!L[i].busy){nx=i;break}}if(nx>=0)cur=nx;draw()};
+    mr.start();state='rec';t0=Date.now();tm=setInterval(function(){if(Date.now()-t0>120000){stop();return}var st=document.querySelector('.st');if(st)st.innerHTML='<span class="dot"></span>جارٍ التسجيل… '+Math.floor((Date.now()-t0)/1000)+' ث'},1000);draw()
+  }).catch(function(){var x2=L[cur];x2.s='bad';x2.m='تعذّر تشغيل الميكروفون. يُرجى السماح للصفحة باستخدام الميكروفون من إعدادات المتصفح ثم المحاولة مرة أخرى.';draw()})}
+function stop(){if(state!=='rec'||!mr)return;if(Date.now()-t0<800)return;state='stopping';try{mr.stop()}catch(e){state='';draw()}}
+function cancel(){if(state!=='rec'||!mr)return;state='cancel';try{mr.stop()}catch(e){}state='';draw()}
+function pump(){if(sending||!queue.length)return;sending=true;var j=queue.shift();j.x.s='send';draw();
+  var fr=new FileReader();fr.onload=function(){var b64=String(fr.result||'').split(',')[1]||'';
+    post('dd-egy-rec',{pid:j.x.id,mime:j.mime,audio:b64}).then(function(r){sending=false;
+      if(r&&r.ok){j.x.s='ok';j.x.m=''}else{j.x.s='bad';j.x.m=(r&&r.msg)||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.';if(r&&r.auth){queue.forEach(function(k){k.x.s='bad';k.x.m=r.msg});queue=[]}}
+      if(allDone()&&stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
+      draw();pump()})};
+  fr.readAsDataURL(j.blob)}
+window.addEventListener('beforeunload',function(ev){if(pending()||state==='rec'){ev.preventDefault();ev.returnValue='';return ''}});
+if(!E||!K||!IDS||!TOK){fail('الرابط غير مكتمل. يُرجى فتح صفحة التسجيل من زر «🎙» في صفحة مراجعة الصوت.');return}
+post('dd-egy-rec-lines',{ids:IDS}).then(function(r){if(!r||!r.ok){fail((r&&r.msg)||'تعذّر تحميل الجمل.');return}
+  info=r;L=r.lines.map(function(x){x.s='';return x});cur=0;for(var i=0;i<L.length;i++){if(!L[i].busy){cur=i;break}}draw()});
+})();
+</script>
+</body>
+</html>
