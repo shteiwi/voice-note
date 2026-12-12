@@ -44,22 +44,31 @@ button:disabled{opacity:.45}
 (function(){
 var API='https://dentaldrama.cloud/webhook/';
 var q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
-var E=q.get('e')||'',K=q.get('k')||'',IDS=q.get('ids')||'',TOK=h.get('t')||'';
+var E=q.get('e')||'',K=q.get('k')||'',IDS=q.get('ids')||'',TOK=h.get('t')||'',R=h.get('r')||'';
 try{if(TOK)sessionStorage.setItem('vn_t',TOK);else TOK=sessionStorage.getItem('vn_t')||''}catch(e){}
+try{if(R)sessionStorage.setItem('vn_r',R);else R=sessionStorage.getItem('vn_r')||''}catch(e){}
+if(R.indexOf('https://dentaldrama.cloud/webhook/')!==0)R='';
 try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
 var L=[],cur=0,stream=null,mr=null,chunks=[],t0=0,tm=null,state='',queue=[],sending=false,info=null;
 var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function post(path,body){body.e=E;body.k=K;body.tok=TOK;return fetch(API+path,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body)}).then(function(r){return r.json()}).catch(function(){return {ok:false,msg:'تعذّر الاتصال بالخادم. يُرجى التأكد من الإنترنت والمحاولة مرة أخرى.',net:true}})}
-function fail(msg){$('app').innerHTML='<div class="card"><div class="st bad">'+esc(msg)+'</div><div class="note">يمكنك إغلاق هذه الصفحة والعودة إلى صفحة مراجعة الصوت.</div></div>';$('bar').style.display='none'}
+function fail(msg){$('app').innerHTML=backBtn()+'<div class="card"><div class="st bad">'+esc(msg)+'</div></div>';$('bar').style.display='none';wireBack()}
 function pending(){return queue.length>0||sending}
+function goBack(){if(state==='rec'){cancel()}
+  if(pending()){var n=document.querySelector('.note');if(n)n.innerHTML='<b>يُرجى الانتظار حتى يكتمل إرسال التسجيلات، ثم العودة.</b>';return}
+  if(stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
+  if(history.length>1){try{history.back()}catch(e){}}
+  setTimeout(function(){if(R)location.replace(R);else{try{window.close()}catch(e){}}},700)}
+function backBtn(){return '<button type="button" id="bBack" style="flex:none;font-size:14px;padding:6px 12px;border-radius:10px;margin-bottom:8px">→ العودة إلى صفحة المراجعة</button>'}
+function wireBack(){var b=$('bBack');if(b)b.onclick=goBack}
 function allDone(){return L.length&&L.every(function(x){return x.s==='ok'})}
 function chipCls(x,i){var c='chip';if(i===cur)c+=' cur';if(x.s==='ok')c+=' ok';else if(x.s==='wait'||x.s==='send')c+=' wait';else if(x.s==='bad')c+=' bad';return c}
 function draw(){
   if(!L.length)return;
-  if(allDone()&&state!=='rec'){$('app').innerHTML='<div class="card done">✓ تم إرسال جميع التسجيلات ('+L.length+').<br>ستُولَّد الجمل الآن بصوت الشخصية خلال دقائق.<br><span class="note">يمكنك إغلاق هذه الصفحة والعودة إلى صفحة مراجعة الصوت للاستماع إلى النتيجة.</span></div>';
-    $('barIn').innerHTML='<div class="row"><button type="button" class="go" id="bClose">إغلاق الصفحة</button></div>';$('bar').style.display='';$('bClose').onclick=function(){window.close();setTimeout(function(){$('barIn').innerHTML='<div class="note" style="text-align:center">يمكنك الآن إغلاق هذه الصفحة من المتصفح.</div>'},300)};return}
-  var x=L[cur];var hh='<div class="top"><span>'+esc(info.episode||'')+'</span><span>الجملة '+(cur+1)+' من '+L.length+'</span></div>';
+  if(allDone()&&state!=='rec'){$('app').innerHTML='<div class="card done">✓ تم إرسال جميع التسجيلات ('+L.length+').<br>ستُولَّد الجمل الآن بصوت الشخصية خلال دقائق.<br></div>';
+    $('barIn').innerHTML='<div class="row"><button type="button" class="go" id="bClose">→ العودة إلى صفحة المراجعة</button></div>';$('bar').style.display='';$('bClose').onclick=goBack;return}
+  var x=L[cur];var hh=(state==='rec'?'':backBtn())+'<div class="top"><span>'+esc(info.episode||'')+'</span><span>الجملة '+(cur+1)+' من '+L.length+'</span></div>';
   if(L.length>1){hh+='<div class="chips">';L.forEach(function(y,i){hh+='<button type="button" class="'+chipCls(y,i)+'" data-j="'+i+'">'+y.n+'</button>'});hh+='</div>'}
   hh+='<div class="card"><div class="who">الفقرة '+esc(x.n)+(x.ch?' — '+esc(x.ch):'')+'</div><div class="txt">'+esc(x.t)+'</div>';
   var sc='st',sm='';
@@ -77,7 +86,7 @@ function draw(){
   else{var canRec=x.s!=='send'&&x.s!=='wait'&&x.s!=='ok'&&!x.busy;
     b='<div class="row"><button type="button" class="'+(canRec?'rec':'')+'" id="bRec"'+(canRec||x.s==='ok'?'':' disabled')+'>🎙 '+(x.s==='ok'||x.s==='bad'?'إعادة التسجيل':'ابدأ التسجيل')+'</button></div>'+
       '<div class="row" style="margin-top:8px"><button type="button" class="small" id="bPrev"'+(cur>0?'':' disabled')+'>→ السابقة</button><button type="button" class="small" id="bNext"'+(cur<L.length-1?'':' disabled')+'>التالية ←</button></div>'}
-  $('barIn').innerHTML=b;$('bar').style.display='';
+  $('barIn').innerHTML=b;$('bar').style.display='';wireBack();
   if($('bStop'))$('bStop').onclick=stop;
   if($('bCancel'))$('bCancel').onclick=cancel;
   if($('bRec'))$('bRec').onclick=function(){start()};
