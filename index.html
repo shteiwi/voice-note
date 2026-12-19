@@ -68,6 +68,8 @@ function pending(){return queue.length>0||sending}
 function goBack(){if(state==='rec'){cancel()}
   if(pending()){var n=document.querySelector('.note');if(n)n.innerHTML='<div class="ln wrn">يُرجى الانتظار حتى يكتمل الإرسال، ثم العودة.</div>';return}
   if(stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
+  var op=null;try{op=window.opener}catch(e){}
+  if(op){try{window.close()}catch(e){}setTimeout(function(){if(R)location.replace(R)},500);return}
   if(history.length>1){try{history.back()}catch(e){}}
   setTimeout(function(){if(R)location.replace(R);else{try{window.close()}catch(e){}}},700)}
 function backBtn(){return '<button type="button" id="bBack" style="flex:none;font-size:14px;padding:7px 14px;border-radius:10px;margin-bottom:8px;background:#dbeafe;border-color:#3b82f6;color:#1e40af;font-weight:600">→ العودة إلى صفحة المراجعة</button>'}
