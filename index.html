@@ -70,7 +70,7 @@ function goBack(){if(state==='rec'){cancel()}
   if(stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
   if(history.length>1){try{history.back()}catch(e){}}
   setTimeout(function(){if(R)location.replace(R);else{try{window.close()}catch(e){}}},700)}
-function backBtn(){return '<button type="button" id="bBack" style="flex:none;font-size:14px;padding:6px 12px;border-radius:10px;margin-bottom:8px">→ العودة إلى صفحة المراجعة</button>'}
+function backBtn(){return '<button type="button" id="bBack" style="flex:none;font-size:14px;padding:7px 14px;border-radius:10px;margin-bottom:8px;background:#dbeafe;border-color:#3b82f6;color:#1e40af;font-weight:600">→ العودة إلى صفحة المراجعة</button>'}
 function wireBack(){var b=$('bBack');if(b)b.onclick=goBack}
 function allDone(){return L.length&&L.every(function(x){return x.s==='ok'})}
 function chipCls(x,i){var c='chip';if(i===cur)c+=' cur';if(x.s==='ok')c+=' ok';else if(x.s==='wait'||x.s==='send')c+=' wait';else if(x.s==='bad')c+=' bad';return c}
@@ -92,9 +92,9 @@ function draw(){
   if(state==='rec'){sm='<div class="recbox"><span class="lamp"></span><span class="rectx">جارٍ التسجيل</span><span class="recs">'+Math.floor((Date.now()-t0)/1000)+' ث</span></div>'}
   else if(x.s==='send'){sm='⏳ جارٍ رفع التسجيل…'}
   else if(x.s==='wait'){sm='⏳ في انتظار الإرسال…'}
-  else if(x.s==='ok'){sc+=' ok';sm=x.q?'✓ تم رفع التسجيل، وسيُحلَّل في الخلفية. يمكنك العودة الآن.':x.wok?'✓ تم إرسال تسجيل الكلمة، وستُولَّد الجملة بعد تصحيحها.':'✓ تم الإرسال، وستُولَّد الجملة بصوت الشخصية.'}
+  else if(x.s==='ok'){sc+=' ok';sm=x.q?(x.wait?(x.ana!==0?'✓ تم رفع التسجيل، وجارٍ تحليله. يمكنك العودة الآن.':'✓ تم التحليل، وجارٍ توليد الجملة بصوت الشخصية.'):'✓ اكتمل توليد الجملة. يمكنك سماعها في صفحة المراجعة.'):x.wok?'✓ تم إرسال تسجيل الكلمة، وستُولَّد الجملة بعد تصحيحها.':'✓ تم الإرسال، وستُولَّد الجملة بصوت الشخصية.'}
   else if(x.s==='bad'){sc+=' bad';sm=x.m||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.'}
-  else if(x.busy){sm='هذه الجملة قيد التوليد حاليًا. يمكنك الانتقال إلى الجملة التالية.'}
+  else if(x.busy){sm=x.ana?'⏳ التسجيل السابق لهذه الجملة قيد التحليل. سيُتاح التسجيل بعد انتهائه.':'هذه الجملة قيد التوليد حاليًا. يمكنك الانتقال إلى الجملة التالية.'}
   hh+='<div class="'+sc+'">'+sm+'</div></div>';
   var ns=selOf(x).length;
   var ln=function(c,t){return '<div class="ln'+(c?' '+c:'')+'">'+t+'</div>'};
@@ -103,7 +103,7 @@ function draw(){
   var b='';
   if(state==='rec')b='<div class="row"><button type="button" class="go" id="bStop">⏹ انتهيت — التالي</button><button type="button" id="bCancel" style="flex:.45">إلغاء</button></div>';
   else{var canRec=x.s!=='send'&&x.s!=='wait'&&x.s!=='ok'&&!x.busy;
-    b='<div class="row"><button type="button" class="'+(canRec?'rec':'')+'" id="bRec"'+(canRec||x.s==='ok'?'':' disabled')+'>🎙 '+(ns?(ns>1?'سجّل الكلمات المحددة ('+ns+')':'سجّل الكلمة المحددة'):(x.s==='ok'||x.s==='bad'?'إعادة التسجيل':'ابدأ التسجيل'))+'</button></div>'+
+    b='<div class="row"><button type="button" class="'+(canRec?'rec':'')+'" id="bRec"'+(canRec||(x.s==='ok'&&!x.wait)?'':' disabled')+'>🎙 '+(ns?(ns>1?'سجّل الكلمات المحددة ('+ns+')':'سجّل الكلمة المحددة'):(x.s==='ok'||x.s==='bad'?'إعادة التسجيل':'ابدأ التسجيل'))+'</button></div>'+
       '<div class="row" style="margin-top:8px"><button type="button" class="small" id="bPrev"'+(cur>0?'':' disabled')+'>→ السابقة</button><button type="button" class="small" id="bNext"'+(cur<L.length-1?'':' disabled')+'>التالية ←</button></div>'}
   $('barIn').innerHTML=b;$('bar').style.display='';wireBack();
   if($('bStop'))$('bStop').onclick=stop;
@@ -132,7 +132,7 @@ function pump(){if(sending||!queue.length)return;sending=true;var j=queue.shift(
   var fr=new FileReader();fr.onload=function(){var b64=String(fr.result||'').split(',')[1]||'';
     var body={pid:j.x.id,mime:j.mime,audio:b64};if(j.wi&&j.wi.length){body.wi=j.wi;body.ww=j.ww}
     post('dd-egy-rec',body).then(function(r){sending=false;
-      if(r&&r.ok){j.x.s='ok';j.x.m='';j.x.q=!!r.queued;j.x.wok=!!(j.wi&&j.wi.length);j.x.sel=[]}else{j.x.s='bad';j.x.m=(r&&r.msg)||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.';if(r&&r.auth){queue.forEach(function(k){k.x.s='bad';k.x.m=r.msg});queue=[]}}
+      if(r&&r.ok){j.x.s='ok';j.x.m='';j.x.q=!!r.queued;if(r.queued){j.x.wait=true;j.x.ana=1}j.x.wok=!!(j.wi&&j.wi.length);j.x.sel=[]}else{j.x.s='bad';j.x.m=(r&&r.msg)||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.';if(r&&r.auth){queue.forEach(function(k){k.x.s='bad';k.x.m=r.msg});queue=[]}}
       if(allDone()&&stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
       draw();pump()})};
   fr.readAsDataURL(j.blob)}
@@ -154,6 +154,14 @@ setInterval(function(){if(!document.hidden&&(state==='rec'||pending()))tTouch()}
 setInterval(function(){tFlush(false)},30000);
 document.addEventListener('visibilitychange',function(){if(document.hidden)tFlush(true);else{tArm=Date.now();tLast=0}});
 window.addEventListener('pagehide',function(){tFlush(true)});
+
+// Poll (19 Dec): after an upload, follow the line until its analysis and generation end, so a new recording is offered only then.
+setInterval(function(){if(document.hidden||!L||!L.length)return;var w=L.filter(function(x){return x.wait||(x.busy&&x.s!=='send'&&x.s!=='wait')});if(!w.length)return;
+  post('dd-egy-rec-lines',{ids:w.map(function(x){return x.id}).join(',')}).then(function(r){if(!r||!r.ok||!r.lines)return;var ch=false;
+    r.lines.forEach(function(l){var x=L.filter(function(z){return z.id===l.id})[0];if(!x)return;var a=l.ana?1:0;
+      if(x.wait){if(x.ana!==a){x.ana=a;ch=true}if(!l.busy){x.wait=false;ch=true}}
+      else if(x.busy!==!!l.busy||(x.ana?1:0)!==a){x.busy=!!l.busy;x.ana=a;ch=true}});
+    if(ch&&state!=='rec')draw()})},8000);
 window.addEventListener('beforeunload',function(ev){if(pending()||state==='rec'){ev.preventDefault();ev.returnValue='';return ''}});
 if(!E||!K||!IDS||!TOK){fail('الرابط غير مكتمل. يُرجى فتح صفحة التسجيل من زر «🎙» في صفحة مراجعة الصوت.');return}
 post('dd-egy-rec-lines',{ids:IDS}).then(function(r){if(!r||!r.ok){fail((r&&r.msg)||'تعذّر تحميل الجمل.');return}
