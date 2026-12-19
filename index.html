@@ -34,8 +34,16 @@ button:disabled{opacity:.45}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#dc2626;margin-left:6px;animation:b 1s infinite}
 @keyframes b{50%{opacity:.25}}
 .note{font-size:13px;color:#6b7280;margin-top:8px;line-height:1.7}
-.w{border-radius:6px;padding:0 2px;cursor:pointer}
-.w.on{background:#fef3c7;box-shadow:0 0 0 1px #f59e0b}
+.w{border-radius:6px;padding:0 2px}
+.w.b{display:inline-block;border:1px solid #d6dae1;border-radius:8px;padding:0 7px;margin:3px 0;line-height:1.6}
+.w[data-w]{cursor:pointer}
+.w.on{background:#fef3c7;border-color:#f59e0b;box-shadow:0 0 0 1px #f59e0b}
+.ln{margin:3px 0}.ln.key{font-weight:700;color:#1d2330}.ln.sel{font-weight:700;color:#92400e}.ln.wrn{font-weight:700;color:#b91c1c}
+.recbox{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;padding:8px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca}
+.lamp{width:15px;height:15px;border-radius:50%;background:#dc2626;box-shadow:0 0 8px 3px rgba(220,38,38,.55);animation:lp 1s infinite}
+@keyframes lp{50%{background:#fca5a5;box-shadow:0 0 0 0 rgba(220,38,38,0)}}
+.rectx{font-size:15px;font-weight:700;color:#b91c1c}
+.recs{font-size:15px;font-weight:700;color:#1d2330;font-variant-numeric:tabular-nums}
 .done{text-align:center;padding:30px 10px;font-size:18px;line-height:1.9}
 </style>
 </head>
@@ -58,7 +66,7 @@ function post(path,body){body.e=E;body.k=K;body.tok=TOK;return fetch(API+path,{m
 function fail(msg){$('app').innerHTML=backBtn()+'<div class="card"><div class="st bad">'+esc(msg)+'</div></div>';$('bar').style.display='none';wireBack()}
 function pending(){return queue.length>0||sending}
 function goBack(){if(state==='rec'){cancel()}
-  if(pending()){var n=document.querySelector('.note');if(n)n.innerHTML='<b>يُرجى الانتظار حتى يكتمل إرسال التسجيلات، ثم العودة.</b>';return}
+  if(pending()){var n=document.querySelector('.note');if(n)n.innerHTML='<div class="ln wrn">يُرجى الانتظار حتى يكتمل الإرسال، ثم العودة.</div>';return}
   if(stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
   if(history.length>1){try{history.back()}catch(e){}}
   setTimeout(function(){if(R)location.replace(R);else{try{window.close()}catch(e){}}},700)}
@@ -71,7 +79,7 @@ var WRE=/[\p{L}\p{N}]/u;
 function selOf(x){return x.sel||(x.sel=[])}
 function wordsHtml(x){var k=-1,sel=selOf(x),can=state!=='rec'&&x.s!=='send'&&x.s!=='wait'&&!x.busy;
   return String(x.t||'').split(/\s+/).filter(Boolean).map(function(t){if(!WRE.test(t))return esc(t);k++;
-    return '<span class="w'+(sel.indexOf(k)>=0?' on':'')+'"'+(can&&!/[A-Za-z]/.test(t)?' data-w="'+k+'"':'')+'>'+esc(t)+'</span>'}).join(' ')}
+    var en=/[A-Za-z]/.test(t);return '<span class="w'+(en?'':' b')+(sel.indexOf(k)>=0?' on':'')+'"'+(can&&!en?' data-w="'+k+'"':'')+'>'+esc(t)+'</span>'}).join(' ')}
 function selWords(x){var k=-1,out=[];String(x.t||'').split(/\s+/).filter(Boolean).forEach(function(t){if(!WRE.test(t))return;k++;if(selOf(x).indexOf(k)>=0)out.push({k:k,w:t})});return out}
 function draw(){
   if(!L.length)return;
@@ -81,7 +89,7 @@ function draw(){
   if(L.length>1){hh+='<div class="chips">';L.forEach(function(y,i){hh+='<button type="button" class="'+chipCls(y,i)+'" data-j="'+i+'">'+y.n+'</button>'});hh+='</div>'}
   hh+='<div class="card"><div class="who">الفقرة '+esc(x.n)+(x.ch?' — '+esc(x.ch):'')+'</div><div class="txt">'+wordsHtml(x)+'</div>';
   var sc='st',sm='';
-  if(state==='rec'){sm='<span class="dot"></span>جارٍ التسجيل… '+Math.floor((Date.now()-t0)/1000)+' ث'}
+  if(state==='rec'){sm='<div class="recbox"><span class="lamp"></span><span class="rectx">جارٍ التسجيل</span><span class="recs">'+Math.floor((Date.now()-t0)/1000)+' ث</span></div>'}
   else if(x.s==='send'){sm='⏳ جارٍ إرسال التسجيل وتحليل النطق…'}
   else if(x.s==='wait'){sm='⏳ في انتظار الإرسال…'}
   else if(x.s==='ok'){sc+=' ok';sm=x.wok?'✓ تم إرسال تسجيل الكلمة، وستُولَّد الجملة بعد تصحيحها.':'✓ تم الإرسال، وستُولَّد الجملة بصوت الشخصية.'}
@@ -89,7 +97,8 @@ function draw(){
   else if(x.busy){sm='هذه الجملة قيد التوليد حاليًا. يمكنك الانتقال إلى الجملة التالية.'}
   hh+='<div class="'+sc+'">'+sm+'</div></div>';
   var ns=selOf(x).length;
-  hh+='<div class="note">'+(ns?'انطق '+(ns>1?'الكلمات المحددة':'الكلمة المحددة')+' فقط بالنطق المصري، وستبقى باقي الجملة كما هي. اضغط على الكلمة مرة أخرى لإلغاء تحديدها.':'اقرأ الجملة كما هي مكتوبة تمامًا بالنطق المصري، كلمة بكلمة، دون إضافة أو حذف. لتصحيح كلمة واحدة فقط، اضغط عليها في النص.')+(pending()?' <b>يُرجى عدم إغلاق الصفحة قبل اكتمال الإرسال.</b>':'')+'</div>';
+  var ln=function(c,t){return '<div class="ln'+(c?' '+c:'')+'">'+t+'</div>'};
+  hh+='<div class="note">'+(ns?ln('sel','انطق '+(ns>1?'الكلمات المحددة':'الكلمة المحددة')+' فقط.')+ln('','اضغط عليها مرة أخرى لإلغاء التحديد.'):ln('key','كلمة واحدة فقط؟ اضغط عليها وسجّلها وحدها.')+ln('','اقرأ الجملة كما هي، بالنطق المصري.'))+(pending()?ln('wrn','لا تغلق الصفحة قبل اكتمال الإرسال.'):'')+'</div>';
   $('app').innerHTML=hh;
   var b='';
   if(state==='rec')b='<div class="row"><button type="button" class="go" id="bStop">⏹ انتهيت — التالي</button><button type="button" id="bCancel" style="flex:.45">إلغاء</button></div>';
@@ -115,7 +124,7 @@ function start(){var x=L[cur];if(state==='rec')return;
     mr.onstop=function(){clearInterval(tm);if(state!=='stopping'){state='';draw();return}state='';var blob=new Blob(chunks,{type:mr.mimeType||mt||'audio/webm'});var y=L.filter(function(z){return z.id===id})[0];
       if(y){var sw=selWords(y);y.s='wait';y.m='';queue.push({x:y,blob:blob,mime:blob.type,wi:sw.map(function(z){return z.k}),ww:sw.map(function(z){return z.w})});pump()}
       var nx=-1;for(var i=cur+1;i<L.length;i++){if(L[i].s!=='ok'&&!L[i].busy){nx=i;break}}if(nx>=0)cur=nx;draw()};
-    mr.start();state='rec';t0=Date.now();tm=setInterval(function(){if(Date.now()-t0>120000){stop();return}var st=document.querySelector('.st');if(st)st.innerHTML='<span class="dot"></span>جارٍ التسجيل… '+Math.floor((Date.now()-t0)/1000)+' ث'},1000);draw()
+    mr.start();state='rec';t0=Date.now();tm=setInterval(function(){if(Date.now()-t0>120000){stop();return}var rs=document.querySelector('.recs');if(rs)rs.textContent=Math.floor((Date.now()-t0)/1000)+' ث'},1000);draw()
   }).catch(function(){var x2=L[cur];x2.s='bad';x2.m='تعذّر تشغيل الميكروفون. يُرجى السماح للصفحة باستخدام الميكروفون من إعدادات المتصفح ثم المحاولة مرة أخرى.';draw()})}
 function stop(){if(state!=='rec'||!mr)return;if(Date.now()-t0<800)return;state='stopping';try{mr.stop()}catch(e){state='';draw()}}
 function cancel(){if(state!=='rec'||!mr)return;state='cancel';try{mr.stop()}catch(e){}state='';draw()}
