@@ -90,9 +90,9 @@ function draw(){
   hh+='<div class="card"><div class="who">الفقرة '+esc(x.n)+(x.ch?' — '+esc(x.ch):'')+'</div><div class="txt">'+wordsHtml(x)+'</div>';
   var sc='st',sm='';
   if(state==='rec'){sm='<div class="recbox"><span class="lamp"></span><span class="rectx">جارٍ التسجيل</span><span class="recs">'+Math.floor((Date.now()-t0)/1000)+' ث</span></div>'}
-  else if(x.s==='send'){sm='⏳ جارٍ إرسال التسجيل وتحليل النطق…'}
+  else if(x.s==='send'){sm='⏳ جارٍ رفع التسجيل…'}
   else if(x.s==='wait'){sm='⏳ في انتظار الإرسال…'}
-  else if(x.s==='ok'){sc+=' ok';sm=x.wok?'✓ تم إرسال تسجيل الكلمة، وستُولَّد الجملة بعد تصحيحها.':'✓ تم الإرسال، وستُولَّد الجملة بصوت الشخصية.'}
+  else if(x.s==='ok'){sc+=' ok';sm=x.q?'✓ تم رفع التسجيل، وسيُحلَّل في الخلفية. يمكنك العودة الآن.':x.wok?'✓ تم إرسال تسجيل الكلمة، وستُولَّد الجملة بعد تصحيحها.':'✓ تم الإرسال، وستُولَّد الجملة بصوت الشخصية.'}
   else if(x.s==='bad'){sc+=' bad';sm=x.m||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.'}
   else if(x.busy){sm='هذه الجملة قيد التوليد حاليًا. يمكنك الانتقال إلى الجملة التالية.'}
   hh+='<div class="'+sc+'">'+sm+'</div></div>';
@@ -132,10 +132,28 @@ function pump(){if(sending||!queue.length)return;sending=true;var j=queue.shift(
   var fr=new FileReader();fr.onload=function(){var b64=String(fr.result||'').split(',')[1]||'';
     var body={pid:j.x.id,mime:j.mime,audio:b64};if(j.wi&&j.wi.length){body.wi=j.wi;body.ww=j.ww}
     post('dd-egy-rec',body).then(function(r){sending=false;
-      if(r&&r.ok){j.x.s='ok';j.x.m='';j.x.wok=!!(j.wi&&j.wi.length);j.x.sel=[]}else{j.x.s='bad';j.x.m=(r&&r.msg)||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.';if(r&&r.auth){queue.forEach(function(k){k.x.s='bad';k.x.m=r.msg});queue=[]}}
+      if(r&&r.ok){j.x.s='ok';j.x.m='';j.x.q=!!r.queued;j.x.wok=!!(j.wi&&j.wi.length);j.x.sel=[]}else{j.x.s='bad';j.x.m=(r&&r.msg)||'لم يتم قبول التسجيل. يُرجى إعادة التسجيل.';if(r&&r.auth){queue.forEach(function(k){k.x.s='bad';k.x.m=r.msg});queue=[]}}
       if(allDone()&&stream){try{stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null}
       draw();pump()})};
   fr.readAsDataURL(j.blob)}
+
+// ===== Time (19 Dec): the doctor's minutes on this page count like the Egyptian review page (ledger page «egy»):
+// a touch or a running recording/upload = activity; up to 1 min before the first touch and after the last touch;
+// a silent gap longer than 1 min is not counted; a hidden page stops counting. Sent every 30 s and when leaving.
+var TI=60000,tArm=Date.now(),tLast=0,tSeg=null,tDone=[];
+function tTouch(){var n=Date.now();if(document.hidden)return;
+  if(tSeg&&n-tLast<=TI){tLast=n;return}
+  if(tSeg){tSeg[1]=tLast+TI;tDone.push(tSeg)}
+  var a=Math.max(n-TI,tArm,tSeg?tSeg[1]:0);tSeg=[a,n];tLast=n}
+function tFlush(end){var n=Date.now(),iv=[];tDone.forEach(function(x){if(x[1]>x[0])iv.push([n-x[0],n-x[1]])});tDone=[];
+  if(tSeg){var e=Math.min(n,tLast+TI);if(e>tSeg[0])iv.push([n-tSeg[0],n-e]);if(end||n-tLast>TI){tSeg=null}else tSeg[0]=e}
+  var ms=iv.reduce(function(s,x){return s+x[0]-x[1]},0);if(ms<1000||!TOK)return;
+  try{fetch(API+'dd-egy-beat',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({e:E,k:K,tok:TOK,ms:ms,ago:iv[iv.length-1][1],iv:iv,src:'rec'})}).catch(function(){})}catch(e){}}
+['pointerdown','keydown','touchstart'].forEach(function(t){document.addEventListener(t,tTouch,true)});
+setInterval(function(){if(!document.hidden&&(state==='rec'||pending()))tTouch()},5000);
+setInterval(function(){tFlush(false)},30000);
+document.addEventListener('visibilitychange',function(){if(document.hidden)tFlush(true);else{tArm=Date.now();tLast=0}});
+window.addEventListener('pagehide',function(){tFlush(true)});
 window.addEventListener('beforeunload',function(ev){if(pending()||state==='rec'){ev.preventDefault();ev.returnValue='';return ''}});
 if(!E||!K||!IDS||!TOK){fail('الرابط غير مكتمل. يُرجى فتح صفحة التسجيل من زر «🎙» في صفحة مراجعة الصوت.');return}
 post('dd-egy-rec-lines',{ids:IDS}).then(function(r){if(!r||!r.ok){fail((r&&r.msg)||'تعذّر تحميل الجمل.');return}
